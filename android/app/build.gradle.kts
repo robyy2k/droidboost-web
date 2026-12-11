@@ -20,7 +20,11 @@ android {
         // chave de debug gerada no CI. Atualizações precisam da mesma assinatura;
         // se um dia houver keystore própria, troque aqui e avise no release.
         create("release") {
-            initWith(getByName("debug"))
+            // Chave de debug padrão (gerada no CI); ver nota acima.
+            storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
 
