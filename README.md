@@ -36,3 +36,38 @@ Acesse `http://localhost:5173`.
 
 - **GitHub Pages:** basta fazer push na branch `main` e ativar **Settings → Pages → Source: GitHub Actions**.
 - **Cloudflare Pages / Vercel / Netlify:** conecte este repositório com comando de build `npm run build` e diretório de saída `dist`.
+
+## 📱 Versão APK (sem PC) — DroidBoost para Android
+
+Para quem não tem computador: o mesmo otimizador roda **no próprio celular**
+pelo app Android em [`android/`](android/), usando o
+[Shizuku](https://github.com/RikkaApps/Shizuku) (grátis, sem root) para obter
+a permissão de shell que a versão web obtém via WebADB.
+
+**Como usar:**
+
+1. Baixe o APK: na [release mais recente](https://github.com/robyy2k/droidboost-web/releases)
+   (arquivo `droidboost.apk`) ou no artifact **droidboost-apk** do workflow
+   *Build DroidBoost APK* em Actions. Instale (permita "instalar apps
+   desconhecidos" para o navegador/gerenciador de arquivos).
+2. Instale o **Shizuku** pela Play Store.
+3. Ative o Shizuku **sem PC** (Android 11+): Configurações → Opções do
+   desenvolvedor → **Depuração sem fio** → no Shizuku, "Iniciar via depuração
+   sem fio" → pareie com o código exibido em "Parear dispositivo com código"
+   → toque em **Iniciar** no Shizuku.
+4. Abra o **DroidBoost**, toque em "Pedir permissão ao Shizuku", autorize e
+   otimize em 1 clique (modos **Seguro** e **Turbo**), com backup automático
+   e **Restaurar tudo**.
+
+**Limitações:**
+
+- Pareamento sem fio exige **Android 11+**; em versões antigas, o Shizuku só
+  ativa com PC (ADB) ou root.
+- Ao **reiniciar o celular**, o Shizuku para: abra o app dele e toque em
+  "Iniciar" de novo (o pareamento fica salvo).
+- O APK é assinado com a chave de debug gerada no CI; atualizações precisam
+  da mesma assinatura (instalar por cima funciona enquanto a assinatura for a
+  mesma; se trocar, desinstale antes).
+- A base de dados (debloat por marca, trava anti-bootloop, protegidos) é a
+  mesma da versão web: `android/.../DebloatData.kt` é gerado de
+  `src/data/debloatDb.ts` por `android/tools/generate_data.py`.
