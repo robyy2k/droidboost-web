@@ -19,7 +19,7 @@ android {
         // Sem keystore de release no repositório: o APK público é assinado com a
         // chave de debug gerada no CI. Atualizações precisam da mesma assinatura;
         // se um dia houver keystore própria, troque aqui e avise no release.
-        getByName("release") {
+        create("release") {
             initWith(getByName("debug"))
         }
     }
