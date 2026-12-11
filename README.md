@@ -57,7 +57,9 @@ a permissão de shell que a versão web obtém via WebADB.
    → toque em **Iniciar** no Shizuku.
 4. Abra o **DroidBoost**, toque em "Pedir permissão ao Shizuku", autorize e
    otimize em 1 clique (modos **Seguro** e **Turbo**), com backup automático
-   e **Restaurar tudo**.
+   e **Restaurar tudo**. No app você também tem o painel **Dados do celular**
+   (RAM, armazenamento, bateria, pacotes…) e a **Limpeza de Espaço** (maiores
+   apps para desinstalar, com confirmação e aviso de conclusão).
 
 **Limitações:**
 
@@ -65,9 +67,8 @@ a permissão de shell que a versão web obtém via WebADB.
   ativa com PC (ADB) ou root.
 - Ao **reiniciar o celular**, o Shizuku para: abra o app dele e toque em
   "Iniciar" de novo (o pareamento fica salvo).
-- O APK é assinado com a chave de debug gerada no CI; atualizações precisam
-  da mesma assinatura (instalar por cima funciona enquanto a assinatura for a
-  mesma; se trocar, desinstale antes).
+- O APK é assinado com chave de release própria e estável (instalar por cima
+  funciona enquanto a assinatura for a mesma; se trocar, desinstale antes).
 - A base de dados (debloat por marca, trava anti-bootloop, protegidos) é a
   mesma da versão web: `android/.../DebloatData.kt` é gerado de
   `src/data/debloatDb.ts` por `android/tools/generate_data.py`.
