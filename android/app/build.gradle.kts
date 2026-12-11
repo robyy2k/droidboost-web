@@ -11,20 +11,27 @@ android {
         applicationId = "br.com.robyy2k.droidboost"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
     signingConfigs {
-        // Sem keystore de release no repositório: o APK público é assinado com a
-        // chave de debug gerada no CI. Atualizações precisam da mesma assinatura;
-        // se um dia houver keystore própria, troque aqui e avise no release.
+        // Assinatura de release estável: keystore própria fora do repositório,
+        // injetada no CI via secrets (ANDROID_KEYSTORE_*). Sem as variáveis
+        // (build local), cai para a chave de debug.
         create("release") {
-            // Chave de debug padrão (gerada no CI); ver nota acima.
-            storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "droidboost"
+                keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            } else {
+                storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
     }
 

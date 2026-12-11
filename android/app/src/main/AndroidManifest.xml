@@ -7,6 +7,8 @@
 
     <application
         android:label="DroidBoost"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.DroidBoost"
         android:allowBackup="false">
 

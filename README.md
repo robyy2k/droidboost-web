@@ -71,3 +71,10 @@ a permissão de shell que a versão web obtém via WebADB.
 - A base de dados (debloat por marca, trava anti-bootloop, protegidos) é a
   mesma da versão web: `android/.../DebloatData.kt` é gerado de
   `src/data/debloatDb.ts` por `android/tools/generate_data.py`.
+
+> **Play Protect:** como o APK é distribuído fora da Play Store e usa o Shizuku
+> para executar comandos de otimização, o Play Protect pode mostrar um aviso na
+> instalação. Toque em **Mais detalhes → Instalar mesmo assim**. O código-fonte
+> é aberto neste repositório e o APK é assinado com chave de release própria e
+> estável (a partir da v1.0.1; quem instalou a v1.0.0 precisa desinstalar antes
+> de atualizar, pois a assinatura mudou).
