@@ -34,13 +34,19 @@ def kbrandmap(name, src):
     return f"    val {name}: Map<String, List<String>> = mapOf(\n        {body}\n    )\n"
 
 entries = []
-for obj in re.findall(r"\{\s*pkg: '([^']+)',\s*name: '([^']*)',\s*brand: '([^']+)',\s*category: '([^']+)',\s*tier: '([^']+)',\s*description: '([^']*)',?\s*\}", ts):
-    entries.append(obj)
+# Entradas com campos opcionais de risco (riskLevel/riskNote/riskNoteEn).
+for m in re.finditer(
+    r"\{\s*pkg: '([^']+)',\s*name: '([^']*)',\s*brand: '([^']+)',\s*"
+    r"category: '([^']+)',\s*tier: '([^']+)',\s*description: '([^']*)'"
+    r"(?:,\s*riskLevel: '([^']*)')?(?:,\s*riskNote: '([^']*)')?"
+    r"(?:,\s*riskNoteEn: '([^']*)')?,?\s*\}", ts):
+    entries.append(tuple(g or "" for g in m.groups()))
 assert len(entries) >= 70, len(entries)
 entry_lines = ",\n        ".join(
     "Entry(%s)" % ", ".join(kstr(x) for x in e) for e in entries)
 
 candidates = re.findall(r"'([^']+)': '([^']*)'", block("BACKGROUND_RESTRICT_CANDIDATES"))
+battery_extra = re.findall(r"'([^']+)': '([^']*)'", block("BATTERY_EXTRA_BG_CANDIDATES"))
 
 kotlin = f'''package br.com.robyy2k.droidboost
 
@@ -54,12 +60,17 @@ object DebloatData {{
         val brand: String,
         val category: String,
         val tier: String,
-        val description: String
+        val description: String,
+        val riskLevel: String = "",
+        val riskNote: String = "",
+        val riskNoteEn: String = ""
     )
 
 {kset("VITAL_PACKAGES", strings(block("VITAL_PACKAGES")))}
 {kset("BACKGROUND_PROTECTED_PACKAGES", strings(block("BACKGROUND_PROTECTED_PACKAGES")))}
 {kmap("BACKGROUND_RESTRICT_CANDIDATES", candidates)}
+{kset("GAME_MEDIA_PACKAGES", strings(block("GAME_MEDIA_PACKAGES")))}
+{kmap("BATTERY_EXTRA_BG_CANDIDATES", battery_extra)}
     val DEBLOAT_DATABASE: List<Entry> = listOf(
         {entry_lines}
     )

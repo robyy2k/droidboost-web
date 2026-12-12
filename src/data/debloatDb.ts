@@ -3,6 +3,8 @@ export type BrandId = 'samsung' | 'xiaomi' | 'motorola' | 'oppo_realme' | 'googl
 export type DebloatCategory = 'telemetry' | 'bloatware' | 'gaming_ar' | 'partner';
 export type DebloatTier = 'safe' | 'turbo';
 
+export type RiskLevel = 'low' | 'medium' | 'high';
+
 export interface DebloatEntry {
   pkg: string;
   name: string;
@@ -10,6 +12,11 @@ export interface DebloatEntry {
   category: DebloatCategory;
   tier: DebloatTier;
   description: string;
+  /** Preenchido quando remover pode afetar alguma função do aparelho. */
+  riskLevel?: RiskLevel;
+  /** Explicação curta (PT) do que pode parar de funcionar. */
+  riskNote?: string;
+  riskNoteEn?: string;
 }
 
 /**
@@ -129,6 +136,47 @@ export const BACKGROUND_RESTRICT_CANDIDATES: Record<string, string> = {
   'com.supercell.clashroyale': 'Clash Royale',
 };
 
+/**
+ * Apps de jogos/mídia que o perfil "Jogar" NUNCA restringe em 2º plano
+ * (para não atrasar notificações/conteúdo de jogos e streaming).
+ */
+export const GAME_MEDIA_PACKAGES = new Set<string>([
+  'com.roblox.client',
+  'com.supercell.clashroyale',
+  'com.crunchyroll.crunchyroid',
+  'com.netflix.mediaclient',
+  'com.amazon.avod.thirdpartyclient',
+  'com.disney.disneyplus',
+  'com.spotify.music',
+  'com.google.android.youtube',
+  'com.dts.freefireth',
+  'com.tencent.ig',
+  'com.activision.callofduty.shooter',
+  'com.mojang.minecraftpe',
+]);
+
+/**
+ * Candidatos EXTRA de restrição em 2º plano usados só no perfil "Bateria"
+ * (além de BACKGROUND_RESTRICT_CANDIDATES). Protegidos/vitais são filtrados
+ * na hora de montar o plano.
+ */
+export const BATTERY_EXTRA_BG_CANDIDATES: Record<string, string> = {
+  'com.spotify.music': 'Spotify',
+  'com.google.android.youtube': 'YouTube',
+  'com.google.android.apps.maps': 'Google Maps',
+  'com.facebook.katana': 'Facebook',
+  'com.samsung.android.app.spage': 'Samsung Free',
+  'com.sec.android.app.sbrowser': 'Samsung Internet',
+  'com.android.chrome': 'Chrome',
+  'com.google.android.apps.photos': 'Google Fotos',
+  'com.google.android.apps.docs': 'Google Drive',
+  'com.microsoft.skydrive': 'OneDrive',
+  'com.dropbox.android': 'Dropbox',
+  'com.linkedin.android': 'LinkedIn',
+  'com.reddit.frontpage': 'Reddit',
+  'org.telegram.messenger.web': 'Telegram (web)',
+};
+
 export const DEBLOAT_DATABASE: DebloatEntry[] = [
   // =========================================================================
   // GERAL / TODAS AS MARCAS (Telemetria Google, Meta pré-instalado, Parceiros)
@@ -148,6 +196,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'partner',
     tier: 'safe',
     description: 'Serviço auxiliar em segundo plano do ecossistema Meta.',
+    riskLevel: 'low',
+    riskNote: 'Apps da Meta podem perder atualizações/serviços em 2º plano.',
+    riskNoteEn: 'Meta apps may lose background updates/services.',
   },
   {
     pkg: 'com.facebook.system',
@@ -180,6 +231,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'safe',
     description: 'Serviço de busca por impressoras na rede em segundo plano.',
+    riskLevel: 'low',
+    riskNote: 'A sugestão automática de impressoras na rede para de funcionar.',
+    riskNoteEn: 'Automatic network printer suggestions stop working.',
   },
   {
     pkg: 'com.android.dreams.basic',
@@ -248,6 +302,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'telemetry',
     tier: 'safe',
     description: 'Monitoramento contínuo de hábitos para personalização.',
+    riskLevel: 'low',
+    riskNote: 'Sugestões e personalização automática da Samsung param de funcionar.',
+    riskNoteEn: 'Samsung automatic suggestions/personalization stop working.',
   },
   {
     pkg: 'com.samsung.android.da.daagent',
@@ -264,6 +321,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'telemetry',
     tier: 'safe',
     description: 'Varredura contínua de beacons Bluetooth próximos.',
+    riskLevel: 'low',
+    riskNote: 'Recursos que detectam beacons Bluetooth próximos (ex.: SmartThings) podem falhar.',
+    riskNoteEn: 'Features that detect nearby Bluetooth beacons (e.g. SmartThings) may fail.',
   },
   {
     pkg: 'com.samsung.slsi.telephony.silentlogging',
@@ -304,6 +364,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'safe',
     description: 'Assistente de migração de dados (útil só na troca de celular).',
+    riskLevel: 'medium',
+    riskNote: 'Sem ele, a migração Smart Switch (troca de celular) deixa de funcionar.',
+    riskNoteEn: 'Without it, Smart Switch migration (switching phones) stops working.',
   },
   {
     pkg: 'com.sec.android.easyMover.Agent',
@@ -312,6 +375,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'safe',
     description: 'Serviço em segundo plano do Smart Switch.',
+    riskLevel: 'medium',
+    riskNote: 'Sem ele, o Smart Switch não transfere seus dados para outro Samsung.',
+    riskNoteEn: 'Without it, Smart Switch cannot transfer your data to another Samsung.',
   },
   {
     pkg: 'com.sidia.suframa.notification',
@@ -360,6 +426,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'partner',
     tier: 'safe',
     description: 'Plugin de filtros Snapchat embutido na câmera Samsung.',
+    riskLevel: 'low',
+    riskNote: 'Filtros do Snapchat dentro da câmera Samsung somem.',
+    riskNoteEn: 'Snapchat filters inside the Samsung camera disappear.',
   },
   {
     pkg: 'com.sec.spp.push',
@@ -368,6 +437,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'telemetry',
     tier: 'turbo',
     description: 'Notificações push da Galaxy Store e serviços Samsung.',
+    riskLevel: 'medium',
+    riskNote: 'Notificações push da Galaxy Store e de serviços Samsung param de chegar.',
+    riskNoteEn: 'Push notifications from Galaxy Store and Samsung services stop arriving.',
   },
   {
     pkg: 'com.samsung.android.game.gos',
@@ -376,6 +448,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'gaming_ar',
     tier: 'turbo',
     description: 'Serviço que aplica throttling agressivo em jogos e apps.',
+    riskLevel: 'medium',
+    riskNote: 'Remove o limite de desempenho em jogos: pode rodar mais rápido, mas aquecer/gastar mais bateria; recursos do Gaming Hub podem mudar.',
+    riskNoteEn: 'Removes the gaming performance cap: games may run faster but hotter/use more battery; Gaming Hub features may change.',
   },
   {
     pkg: 'com.samsung.android.game.gamehome',
@@ -384,6 +459,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'gaming_ar',
     tier: 'turbo',
     description: 'Hub de jogos da Samsung em segundo plano.',
+    riskLevel: 'low',
+    riskNote: 'O Gaming Hub (biblioteca/atalhos de jogos) some.',
+    riskNoteEn: 'The Gaming Hub (game library/shortcuts) disappears.',
   },
   {
     pkg: 'com.samsung.android.game.gametools',
@@ -392,6 +470,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'gaming_ar',
     tier: 'turbo',
     description: 'Overlay de ferramentas durante jogos.',
+    riskLevel: 'low',
+    riskNote: 'O overlay de ferramentas durante jogos (Game Booster) some.',
+    riskNoteEn: 'The in-game tools overlay (Game Booster) disappears.',
   },
   {
     pkg: 'com.samsung.android.game.honeyplayplus',
@@ -448,6 +529,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'turbo',
     description: 'Modo infantil pré-instalado.',
+    riskLevel: 'low',
+    riskNote: 'O modo infantil Samsung Kids deixa de abrir.',
+    riskNoteEn: 'Samsung Kids mode no longer opens.',
   },
   {
     pkg: 'com.samsung.android.kidsinstaller',
@@ -464,6 +548,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'turbo',
     description: 'Serviço de troca automática de imagens na tela de bloqueio.',
+    riskLevel: 'low',
+    riskNote: 'A troca automática de imagens da tela de bloqueio para de funcionar.',
+    riskNoteEn: 'Automatic lock-screen wallpaper rotation stops working.',
   },
   {
     pkg: 'com.samsung.android.bixby.agent',
@@ -472,6 +559,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'turbo',
     description: 'Assistente de voz Bixby.',
+    riskLevel: 'medium',
+    riskNote: 'A assistente Bixby e o botão/atalho dela param de funcionar.',
+    riskNoteEn: 'The Bixby assistant and its button/shortcut stop working.',
   },
   {
     pkg: 'com.samsung.android.bixby.wakeup',
@@ -480,6 +570,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'turbo',
     description: 'Escuta contínua de microfone para ativar a Bixby.',
+    riskLevel: 'low',
+    riskNote: 'A ativação da Bixby por voz ("Hi Bixby") para de funcionar.',
+    riskNoteEn: 'Voice wake-up for Bixby ("Hi Bixby") stops working.',
   },
 
   // =========================================================================
@@ -532,6 +625,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'safe',
     description: 'Motor de aplicativos instantâneos e anúncios.',
+    riskLevel: 'low',
+    riskNote: 'Quick Apps (apps instantâneos) param de abrir.',
+    riskNoteEn: 'Quick Apps (instant apps) stop opening.',
   },
   {
     pkg: 'com.miui.hybrid.accessory',
@@ -548,6 +644,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'safe',
     description: 'Loja alternativa da Xiaomi que envia notificações e atualiza em 2º plano.',
+    riskLevel: 'low',
+    riskNote: 'Atualizações e avisos da loja GetApps param.',
+    riskNoteEn: 'GetApps store updates/notices stop.',
   },
   {
     pkg: 'com.miui.android.fashiongallery',
@@ -556,6 +655,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'safe',
     description: 'Exibe anúncios e notícias na tela de bloqueio consumindo RAM.',
+    riskLevel: 'low',
+    riskNote: 'O carrossel de imagens da tela de bloqueio para de funcionar.',
+    riskNoteEn: 'Lock-screen wallpaper carousel stops working.',
   },
   {
     pkg: 'com.miui.yellowpage',
@@ -572,6 +674,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'gaming_ar',
     tier: 'turbo',
     description: 'Central de jogos com anúncios.',
+    riskLevel: 'low',
+    riskNote: 'A central de jogos da Xiaomi some.',
+    riskNoteEn: 'Xiaomi game center disappears.',
   },
   {
     pkg: 'com.xiaomi.joyose',
@@ -580,6 +685,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'gaming_ar',
     tier: 'turbo',
     description: 'Serviço da Xiaomi que limita desempenho e exibe promoções em jogos.',
+    riskLevel: 'medium',
+    riskNote: 'Remove o limite de desempenho da Xiaomi em jogos: pode rodar mais rápido, mas aquecer/gastar mais bateria.',
+    riskNoteEn: 'Removes Xiaomi gaming performance cap: may run faster but hotter/use more battery.',
   },
   {
     pkg: 'com.miui.videoplayer',
@@ -588,6 +696,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'turbo',
     description: 'Player de vídeo com feed de anúncios em segundo plano.',
+    riskLevel: 'low',
+    riskNote: 'O player de vídeo padrão da Xiaomi some; vídeos abrem em outro app.',
+    riskNoteEn: 'Xiaomi default video player disappears; videos open in another app.',
   },
   {
     pkg: 'com.miui.player',
@@ -596,6 +707,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'turbo',
     description: 'Player de música nativo com anúncios.',
+    riskLevel: 'low',
+    riskNote: 'O player de música padrão da Xiaomi some.',
+    riskNoteEn: 'Xiaomi default music player disappears.',
   },
 
   // =========================================================================
@@ -624,6 +738,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'telemetry',
     tier: 'safe',
     description: 'Telemetria e gerenciamento remoto de operadora.',
+    riskLevel: 'medium',
+    riskNote: 'Gerenciamento remoto da operadora pode parar de funcionar.',
+    riskNoteEn: 'Carrier remote device management may stop working.',
   },
   {
     pkg: 'com.motorola.genie',
@@ -632,6 +749,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'safe',
     description: 'App de suporte e diagnóstico em segundo plano.',
+    riskLevel: 'low',
+    riskNote: 'O app de ajuda/diagnóstico da Motorola some.',
+    riskNoteEn: 'Motorola help/diagnostics app disappears.',
   },
   {
     pkg: 'com.motorola.demo',
@@ -664,6 +784,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'gaming_ar',
     tier: 'turbo',
     description: 'Overlay de jogos da Motorola.',
+    riskLevel: 'low',
+    riskNote: 'O overlay Moto Gametime durante jogos some.',
+    riskNoteEn: 'Moto Gametime in-game overlay disappears.',
   },
   {
     pkg: 'com.motorola.livewallpaper3',
@@ -684,6 +807,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'safe',
     description: 'Loja de apps alternativa com notificações frequentes.',
+    riskLevel: 'low',
+    riskNote: 'Atualizações e avisos da loja HeyTap param.',
+    riskNoteEn: 'HeyTap store updates/notices stop.',
   },
   {
     pkg: 'com.heytap.pictorial',
@@ -692,6 +818,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'safe',
     description: 'Carrossel de imagens e anúncios na tela de bloqueio.',
+    riskLevel: 'low',
+    riskNote: 'A revista/carrossel da tela de bloqueio para de funcionar.',
+    riskNoteEn: 'Lock-screen magazine/carousel stops working.',
   },
   {
     pkg: 'com.heytap.browser',
@@ -700,6 +829,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'bloatware',
     tier: 'safe',
     description: 'Navegador pré-instalado pesado com feed de notícias.',
+    riskLevel: 'low',
+    riskNote: 'Se ele for seu navegador padrão, links passam a abrir em outro navegador.',
+    riskNoteEn: 'If it is your default browser, links will open in another browser.',
   },
   {
     pkg: 'com.nearme.gamecenter',
@@ -708,6 +840,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'gaming_ar',
     tier: 'turbo',
     description: 'Central de jogos com promoções.',
+    riskLevel: 'low',
+    riskNote: 'A central de jogos/promocoes some.',
+    riskNoteEn: 'The game center/promotions hub disappears.',
   },
   {
     pkg: 'com.oplus.crashbox',
@@ -732,6 +867,9 @@ export const DEBLOAT_DATABASE: DebloatEntry[] = [
     category: 'partner',
     tier: 'safe',
     description: 'Carteira promocional pré-instalada.',
+    riskLevel: 'medium',
+    riskNote: 'Pagamentos pela carteira FinShell deixam de funcionar.',
+    riskNoteEn: 'FinShell wallet payments stop working.',
   },
 ];
 

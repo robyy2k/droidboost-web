@@ -4,6 +4,8 @@ import AdbWebCredentialStore from '@yume-chan/adb-credential-web';
 import {
   BACKGROUND_PROTECTED_PACKAGES,
   BACKGROUND_RESTRICT_CANDIDATES,
+  BATTERY_EXTRA_BG_CANDIDATES,
+  GAME_MEDIA_PACKAGES,
   CAMERA_PACKAGES,
   COMMON_USER_APPS_TO_COMPILE,
   CORE_APPS_TO_COMPILE,
@@ -13,6 +15,7 @@ import {
   type BrandId,
   type DebloatEntry,
 } from '../data/debloatDb';
+import { L, type Lang } from '../i18n';
 
 export interface DeviceDiagnostics {
   serial: string;
@@ -56,9 +59,17 @@ export interface StorageAppItem {
   isProtected: boolean;
 }
 
+export type ProfileId = 'balanced' | 'gaming' | 'battery' | 'safe' | 'turbo' | 'custom';
+
 export interface OptimizeOptions {
-  profile: 'safe' | 'turbo' | 'custom';
+  profile: ProfileId;
+  /** Lista explícita vinda da prévia (respeita itens desmarcados). */
   selectedDebloatPkgs: string[];
+  /** Lista explícita de restrição vinda da prévia; undefined = candidatos do perfil. */
+  selectedBgPkgs?: string[];
+  /** true quando as listas vieram da prévia (mesmo vazias = desmarcou tudo). */
+  explicitSelection?: boolean;
+  lang?: Lang;
   reduceAnimations: boolean;
   disableWindowBlurs: boolean;
   restrictBackground: boolean;
@@ -310,6 +321,26 @@ App Sizes: [837000000,189000000,1000000000,608000000,673000000,386000000,2550000
 App Data Sizes: [3606000000,3818000000,1438000000,1252000000,1036000000,405000000,1249000000]
 App Cache Sizes: [0,0,0,0,0,0,0]`;
       }
+      if (cmd.startsWith('pm trim-caches')) { optimized = true; return ''; }
+      if (cmd.startsWith('cmd appops')) return '';
+      if (cmd.startsWith('find ')) {
+        return [
+          '-rw-rw---- 1 u0_a123 media_rw 734003200 2026-12-01 10:00 /sdcard/Download/filme-exemplo.mp4',
+          '-rw-rw---- 1 u0_a123 media_rw 157286400 2026-11-20 09:30 /sdcard/DCIM/Camera/VID_20261120.mp4',
+          '-rw-rw---- 1 u0_a123 media_rw 52428800 2026-11-18 22:10 /sdcard/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video/VID-20261118-WA0001.mp4',
+          '-rw-rw---- 1 u0_a123 media_rw 31457280 2026-11-10 08:00 /sdcard/Download/manual.pdf',
+        ].join('\n');
+      }
+      if (cmd.startsWith('du -sk')) {
+        return ['921600\t/sdcard/Download', '614400\t/sdcard/DCIM/Camera', '204800\t/sdcard/Android/media/com.whatsapp/WhatsApp/Media'].join('\n');
+      }
+      if (cmd.startsWith('rm -')) { optimized = true; return ''; }
+      if (cmd.startsWith('pm list packages -U')) {
+        return ['package:com.instagram.android uid:10231','package:com.zhiliaoapp.musically uid:10232','package:com.shopee.br uid:10233','package:com.whatsapp uid:10234','package:com.spotify.music uid:10235'].join('\n');
+      }
+      if (cmd.startsWith('dumpsys batterystats')) {
+        return 'Estimated power use (mAh):\n  Capacity: 5000, Computed drain: 1000, actual drain: 980\n  Screen: 320\n  Uid u0a231: 210 ( cpu=120 wake=40 )\n  Uid u0a232: 160 ( cpu=90 )\n  Uid u0a233: 80 ( cpu=30 )\n  Uid u0a234: 45 ( cpu=20 )\n  Uid u0a235: 30 ( cpu=15 )\n';
+      }
       return '';
     },
     async reboot() {
@@ -533,6 +564,54 @@ async function freeStorageMB(driver: OptimizerDriver): Promise<number> {
   return availK / 1024;
 }
 
+
+export interface OptimizationPlan {
+  remove: DebloatEntry[];
+  restrict: { pkg: string; name: string }[];
+}
+
+/**
+ * Monta o plano (prévia) de um perfil SEM alterar nada no aparelho.
+ * Regras:
+ * - balanced/safe: debloat tier safe + restringir candidatos padrão.
+ * - turbo: debloat safe+turbo + restringir candidatos padrão.
+ * - gaming: debloat safe+turbo, NÃO restringe jogos/mídia.
+ * - battery: debloat safe + restringir candidatos padrão + extras de bateria.
+ * - custom: debloat escolhido manualmente + candidatos padrão.
+ * Vitais/protegidos nunca entram.
+ */
+export function buildPlan(
+  diag: DeviceDiagnostics,
+  profile: ProfileId,
+  customSelected?: Set<string>
+): OptimizationPlan {
+  let remove: DebloatEntry[];
+  if (profile === 'custom') {
+    remove = diag.detectedDebloat.filter((d) => customSelected?.has(d.pkg));
+  } else if (profile === 'turbo' || profile === 'gaming') {
+    remove = [...diag.detectedDebloat];
+  } else {
+    remove = diag.detectedDebloat.filter((d) => d.tier === 'safe');
+  }
+  remove = remove.filter((d) => !VITAL_PACKAGES.has(d.pkg));
+
+  const activeSet = new Set(diag.activePackages);
+  let restrict = [...diag.detectedBgCandidates];
+  if (profile === 'battery') {
+    const known = new Set(restrict.map((r) => r.pkg));
+    for (const [pkg, name] of Object.entries(BATTERY_EXTRA_BG_CANDIDATES)) {
+      if (activeSet.has(pkg) && !known.has(pkg)) restrict.push({ pkg, name });
+    }
+  }
+  if (profile === 'gaming') {
+    restrict = restrict.filter((r) => !GAME_MEDIA_PACKAGES.has(r.pkg));
+  }
+  restrict = restrict.filter(
+    (r) => !BACKGROUND_PROTECTED_PACKAGES.has(r.pkg) && !VITAL_PACKAGES.has(r.pkg)
+  );
+  return { remove, restrict };
+}
+
 export async function runOneClickOptimization(
   driver: OptimizerDriver,
   before: DeviceDiagnostics,
@@ -540,27 +619,24 @@ export async function runOneClickOptimization(
   onProgress: (percent: number, stage: string) => void,
   onLog: (level: LogLevel, message: string) => void
 ): Promise<OptimizationResult> {
+  const lang = options.lang;
   // 1. Backup automático
-  onProgress(5, 'Criando backup de segurança dos pacotes ativos...');
+  onProgress(5, L(lang, 'Criando backup de segurança dos pacotes ativos...', 'Creating safety backup of active packages...'));
   const backup = saveBackup(before);
-  onLog('success', `Backup salvo (${backup.packages.length} pacotes ativos registrados).`);
+  onLog('success', L(lang, `Backup salvo (${backup.packages.length} pacotes ativos registrados).`, `Backup saved (${backup.packages.length} active packages recorded).`));
 
-  // 2. Debloat seguro
-  let pkgsToRemove: string[] = [];
-  if (options.profile === 'custom') {
-    pkgsToRemove = options.selectedDebloatPkgs;
-  } else if (options.profile === 'safe') {
-    pkgsToRemove = before.detectedDebloat.filter((d) => d.tier === 'safe').map((d) => d.pkg);
-  } else {
-    pkgsToRemove = before.detectedDebloat.map((d) => d.pkg);
-  }
+  // 2. Debloat: lista explícita da prévia (respeita desmarcados).
+  //    Fallback (sem prévia): plano do perfil.
+  let pkgsToRemove: string[] = options.explicitSelection
+    ? [...options.selectedDebloatPkgs]
+    : buildPlan(before, options.profile).remove.map((d) => d.pkg);
 
   // Trava final anti-bootloop
   pkgsToRemove = pkgsToRemove.filter((pkg) => !VITAL_PACKAGES.has(pkg));
 
   let removedCount = 0;
   if (pkgsToRemove.length > 0) {
-    onProgress(15, `Removendo ${pkgsToRemove.length} bloatwares seguros...`);
+    onProgress(15, L(lang, `Removendo ${pkgsToRemove.length} bloatwares...`, `Removing ${pkgsToRemove.length} bloatware apps...`));
     for (let i = 0; i < pkgsToRemove.length; i++) {
       const pkg = pkgsToRemove[i];
       const pct = 15 + Math.round(((i + 1) / pkgsToRemove.length) * 35);
@@ -568,33 +644,33 @@ export async function runOneClickOptimization(
       const res = await driver.shell(`pm uninstall -k --user 0 ${pkg}`);
       if (res.includes('Success')) {
         removedCount++;
-        onLog('success', `Removido (user 0): ${pkg}`);
+        onLog('success', L(lang, `Removido (user 0): ${pkg}`, `Removed (user 0): ${pkg}`));
       } else {
         const res2 = await driver.shell(`pm disable-user --user 0 ${pkg}`);
         if (res2.includes('disabled-user')) {
           removedCount++;
-          onLog('success', `Desativado (user 0): ${pkg}`);
+          onLog('success', L(lang, `Desativado (user 0): ${pkg}`, `Disabled (user 0): ${pkg}`));
         } else {
-          onLog('warn', `Ignorado (${pkg}): protegido pelo sistema.`);
+          onLog('warn', L(lang, `Ignorado (${pkg}): protegido pelo sistema.`, `Skipped (${pkg}): protected by the system.`));
         }
       }
     }
   } else {
-    onLog('info', 'Nenhum bloatware pendente para remover neste perfil.');
+    onLog('info', L(lang, 'Nenhum bloatware pendente para remover neste perfil.', 'No pending bloatware to remove in this profile.'));
   }
 
   // 3. Ajustes de fluidez e interface
-  onProgress(55, 'Aplicando ajustes de fluidez e animações...');
+  onProgress(55, L(lang, 'Aplicando ajustes de fluidez e animações...', 'Applying smoothness/animation tweaks...'));
   if (options.reduceAnimations) {
     await driver.shell('settings put global window_animation_scale 0.5');
     await driver.shell('settings put global transition_animation_scale 0.5');
     await driver.shell('settings put global animator_duration_scale 0.5');
-    onLog('success', 'Escalas de animação reduzidas para 0.5x.');
+    onLog('success', L(lang, 'Escalas de animação reduzidas para 0.5x.', 'Animation scales reduced to 0.5x.'));
   }
 
   if (options.disableWindowBlurs) {
     await driver.shell('settings put global disable_window_blurs 1');
-    onLog('success', 'Desfoques pesados de janela desativados (menor carga na GPU).');
+    onLog('success', L(lang, 'Desfoques pesados de janela desativados (menor carga na GPU).', 'Heavy window blurs disabled (less GPU load).'));
   }
 
   if (options.adjustRamPlus2GB && before.brandId === 'samsung' && before.ramPlusMB === '4096') {
@@ -604,14 +680,25 @@ export async function runOneClickOptimization(
 
   // 4. Restrição de execução em segundo plano
   let bgRestrictedCount = 0;
-  if (options.restrictBackground && before.detectedBgCandidates.length > 0) {
-    onProgress(65, 'Restringindo apps pesados em segundo plano...');
-    for (const item of before.detectedBgCandidates) {
-      if (BACKGROUND_PROTECTED_PACKAGES.has(item.pkg)) continue;
+  const bgTargets = options.selectedBgPkgs
+    ? options.selectedBgPkgs.map((pkg) => ({
+        pkg,
+        name:
+          BACKGROUND_RESTRICT_CANDIDATES[pkg] ||
+          BATTERY_EXTRA_BG_CANDIDATES[pkg] ||
+          before.detectedBgCandidates.find((c) => c.pkg === pkg)?.name ||
+          pkg,
+      }))
+    : buildPlan(before, options.profile).restrict;
+  if (options.restrictBackground && bgTargets.length > 0) {
+    onProgress(65, L(lang, 'Restringindo apps pesados em segundo plano...', 'Restricting heavy background apps...'));
+    for (const item of bgTargets) {
+      if (BACKGROUND_PROTECTED_PACKAGES.has(item.pkg) || VITAL_PACKAGES.has(item.pkg)) continue;
+      if (options.profile === 'gaming' && GAME_MEDIA_PACKAGES.has(item.pkg)) continue;
       await driver.shell(`cmd appops set ${item.pkg} RUN_IN_BACKGROUND ignore`);
       await driver.shell(`cmd appops set ${item.pkg} RUN_ANY_IN_BACKGROUND ignore`);
       bgRestrictedCount++;
-      onLog('success', `2º plano restrito: ${item.name} (${item.pkg})`);
+      onLog('success', L(lang, `2º plano restrito: ${item.name} (${item.pkg})`, `Background restricted: ${item.name} (${item.pkg})`));
     }
   }
 
@@ -652,7 +739,7 @@ export async function runOneClickOptimization(
   }
 
   // 6. Limpeza de cache de todos os apps (não apaga dados nem login)
-  onProgress(94, 'Limpando cache de todos os apps...');
+  onProgress(94, L(lang, 'Limpando cache de todos os apps...', 'Clearing cache of all apps...'));
   const freeBeforeMB = await freeStorageMB(driver);
   await driver.shell('pm trim-caches 999999999999');
   const freeAfterMB = await freeStorageMB(driver);
@@ -660,15 +747,15 @@ export async function runOneClickOptimization(
   onLog(
     'success',
     cacheFreedMB > 0
-      ? `Cache de todos os apps limpo: ~${cacheFreedMB} MB de espaço livre a mais.`
-      : 'Cache de todos os apps limpo (sem ganho mensurável de espaço livre).'
+      ? L(lang, `Cache de todos os apps limpo: ~${cacheFreedMB} MB de espaço livre a mais.`, `All app caches cleared: ~${cacheFreedMB} MB more free space.`)
+      : L(lang, 'Cache de todos os apps limpo (sem ganho mensurável de espaço livre).', 'All app caches cleared (no measurable free-space gain).')
   );
 
   // 7. Novo diagnóstico pós-otimização
-  onProgress(96, 'Medindo ganho de RAM e atualizando diagnóstico...');
+  onProgress(96, L(lang, 'Medindo ganho de RAM e atualizando diagnóstico...', 'Measuring RAM gain and refreshing diagnostics...'));
   const after = await collectDiagnostics(driver);
-  onProgress(100, 'Otimização concluída com sucesso!');
-  onLog('success', 'Relatório Antes vs. Depois pronto.');
+  onProgress(100, L(lang, 'Otimização concluída com sucesso!', 'Optimization completed successfully!'));
+  onLog('success', L(lang, 'Relatório Antes vs. Depois pronto.', 'Before vs. After report ready.'));
 
   return {
     before,
@@ -746,6 +833,192 @@ export async function uninstallUserPackages(
         onLog('error', `Não foi possível remover ${pkg}: ${out2.trim() || out.trim()}`);
       }
     }
+  }
+  return count;
+}
+
+// ============================================================================
+// Arquivos grandes no /sdcard (limpeza manual, só selecionados)
+// ============================================================================
+
+export interface LargeFileItem {
+  path: string;
+  sizeMB: number;
+  isDir: boolean;
+}
+
+/** Pastas permitidas para escanear/apagar. Nunca sistema, nunca Android/data. */
+export const LARGE_FILE_ROOTS = [
+  '/sdcard/Download',
+  '/sdcard/DCIM',
+  '/sdcard/Pictures',
+  '/sdcard/Movies',
+  '/sdcard/Documents',
+  '/sdcard/Android/media/com.whatsapp/WhatsApp/Media',
+];
+
+function isAllowedPath(path: string): boolean {
+  if (!path.startsWith('/sdcard/') || path.includes('..')) return false;
+  if (path.includes('/Android/data') || path.includes('/.thumbnails')) return false;
+  return LARGE_FILE_ROOTS.some((root) => path === root || path.startsWith(root + '/'));
+}
+
+function shellQuote(path: string): string {
+  return `'${path.replace(/'/g, `'\\''`)}'`;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
+  ]);
+}
+
+/**
+ * Lista maiores arquivos (>=20 MB) e pastas (>=100 MB) nas pastas permitidas.
+ * Limites: timeout de 25s por comando, top 50 itens.
+ */
+export async function scanLargeFiles(driver: OptimizerDriver): Promise<LargeFileItem[]> {
+  const roots = LARGE_FILE_ROOTS.map(shellQuote).join(' ');
+  const items = new Map<string, LargeFileItem>();
+
+  try {
+    const out = await withTimeout(
+      driver.shell(`find ${roots} -type f -size +20M -exec ls -l {} + 2>/dev/null | head -n 300`),
+      25000
+    );
+    for (const line of out.split(/\r?\n/)) {
+      // -rw-rw---- 1 u0_a123 media_rw 734003200 2026-12-01 10:00 /sdcard/...
+      const m = line.match(/^(\S+)\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+(\/sdcard\/.+)$/);
+      if (!m) continue;
+      const sizeMB = +(parseInt(m[2], 10) / 1_000_000).toFixed(1);
+      const path = m[3].trim();
+      if (sizeMB >= 20 && isAllowedPath(path)) items.set(path, { path, sizeMB, isDir: false });
+    }
+  } catch { /* timeout/erro: segue com o que tiver */ }
+
+  try {
+    const out = await withTimeout(
+      driver.shell(`du -sk ${roots}/* 2>/dev/null | sort -nr | head -n 60`),
+      25000
+    );
+    for (const line of out.split(/\r?\n/)) {
+      const m = line.match(/^(\d+)\s+(\/sdcard\/.+)$/);
+      if (!m) continue;
+      const sizeMB = +((parseInt(m[1], 10) * 1024) / 1_000_000).toFixed(1);
+      const path = m[2].trim();
+      // só pastas grandes; arquivos já vieram do find
+      if (sizeMB >= 100 && isAllowedPath(path) && !items.has(path)) {
+        items.set(path, { path, sizeMB, isDir: true });
+      }
+    }
+  } catch { /* ignore */ }
+
+  return Array.from(items.values()).sort((a, b) => b.sizeMB - a.sizeMB).slice(0, 50);
+}
+
+/** Apaga SOMENTE os itens selecionados e permitidos. Retorna MB liberados (df). */
+export async function deleteLargeFiles(
+  driver: OptimizerDriver,
+  items: LargeFileItem[],
+  onLog: (level: LogLevel, message: string) => void,
+  lang?: Lang
+): Promise<number> {
+  const freeBefore = await freeStorageMB(driver);
+  for (const item of items) {
+    if (!isAllowedPath(item.path) || LARGE_FILE_ROOTS.includes(item.path)) {
+      onLog('warn', L(lang, `Bloqueado por segurança: ${item.path}`, `Blocked for safety: ${item.path}`));
+      continue;
+    }
+    await driver.shell(`rm -rf -- ${shellQuote(item.path)}`);
+    onLog('success', L(lang, `Apagado: ${item.path} (${item.sizeMB} MB)`, `Deleted: ${item.path} (${item.sizeMB} MB)`));
+  }
+  const freeAfter = await freeStorageMB(driver);
+  const freedMB = Math.max(0, Math.round(freeAfter - freeBefore));
+  onLog('success', L(lang, `Limpeza de arquivos concluída: ~${freedMB} MB liberados.`, `File cleanup done: ~${freedMB} MB freed.`));
+  return freedMB;
+}
+
+// ============================================================================
+// Bateria: ranking estimado via dumpsys batterystats
+// ============================================================================
+
+export interface BatteryAppItem {
+  pkg: string;
+  name: string;
+  mAh: number;
+  percent: number;
+  isProtected: boolean;
+}
+
+/**
+ * Parse viável do "Estimated power use (mAh)" do batterystats --charged,
+ * mapeando Uid -> pacote via `pm list packages -U`. Estimativa do sistema.
+ */
+export async function collectBatteryRanking(
+  driver: OptimizerDriver,
+  diag: DeviceDiagnostics
+): Promise<BatteryAppItem[]> {
+  const [uidOut, statsOut] = await Promise.all([
+    driver.shell('pm list packages -U --user 0'),
+    withTimeout(
+      driver.shell("dumpsys batterystats --charged 2>/dev/null | grep -A 80 'Estimated power use'"),
+      25000
+    ).catch(() => ''),
+  ]);
+
+  const uidToPkg = new Map<number, string>();
+  for (const line of uidOut.split(/\r?\n/)) {
+    const m = line.match(/^package:(\S+)\s+uid:(\d+)/);
+    if (m) uidToPkg.set(parseInt(m[2], 10), m[1]);
+  }
+
+  const drainMatch = statsOut.match(/Computed drain:\s*([\d.]+)/);
+  const computedDrain = drainMatch ? parseFloat(drainMatch[1]) : 0;
+
+  const byPkg = new Map<string, number>();
+  for (const line of statsOut.split(/\r?\n/)) {
+    // "  Uid u0a231: 210 ( cpu=... )"  (u0a231 = uid 10231) ou "Uid 10231: ..."
+    const m = line.match(/Uid\s+(?:u0a(\d+)|(\d+)):\s*([\d.]+)/);
+    if (!m) continue;
+    const uid = m[1] ? 10000 + parseInt(m[1], 10) : parseInt(m[2], 10);
+    const pkg = uidToPkg.get(uid);
+    if (!pkg) continue;
+    byPkg.set(pkg, (byPkg.get(pkg) || 0) + parseFloat(m[3]));
+  }
+
+  const total = computedDrain > 0 ? computedDrain : Array.from(byPkg.values()).reduce((a, b) => a + b, 0);
+  const activeSet = new Set(diag.activePackages);
+  return Array.from(byPkg.entries())
+    .filter(([pkg]) => activeSet.has(pkg))
+    .map(([pkg, mAh]) => ({
+      pkg,
+      name: BACKGROUND_RESTRICT_CANDIDATES[pkg] || BATTERY_EXTRA_BG_CANDIDATES[pkg] || pkg,
+      mAh: Math.round(mAh),
+      percent: total > 0 ? +((mAh / total) * 100).toFixed(1) : 0,
+      isProtected: BACKGROUND_PROTECTED_PACKAGES.has(pkg) || VITAL_PACKAGES.has(pkg),
+    }))
+    .sort((a, b) => b.mAh - a.mAh)
+    .slice(0, 15);
+}
+
+/** Restringe 2º plano dos pacotes dados, respeitando protegidos/vitais. */
+export async function restrictBackgroundPackages(
+  driver: OptimizerDriver,
+  pkgs: string[],
+  onLog: (level: LogLevel, message: string) => void,
+  lang?: Lang
+): Promise<number> {
+  let count = 0;
+  for (const pkg of pkgs) {
+    if (BACKGROUND_PROTECTED_PACKAGES.has(pkg) || VITAL_PACKAGES.has(pkg)) {
+      onLog('warn', L(lang, `Protegido, não restringido: ${pkg}`, `Protected, not restricted: ${pkg}`));
+      continue;
+    }
+    await driver.shell(`cmd appops set ${pkg} RUN_IN_BACKGROUND ignore`);
+    await driver.shell(`cmd appops set ${pkg} RUN_ANY_IN_BACKGROUND ignore`);
+    count++;
+    onLog('success', L(lang, `2º plano restrito: ${pkg}`, `Background restricted: ${pkg}`));
   }
   return count;
 }

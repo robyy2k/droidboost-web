@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DroidBoost</string>
+    <string name="app_tagline">1-tap Android optimizer on the phone itself, no PC and no root (via Shizuku).</string>
+</resources>
