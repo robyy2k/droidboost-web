@@ -833,7 +833,7 @@ export default function App() {
                         <CheckCircle2 className="w-5 h-5" />
                         Otimização Concluída — Antes vs. Depois
                       </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                         <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
                           <p className="text-[11px] text-slate-400">RAM Disponível</p>
                           <p className="text-sm font-bold text-white mt-1">
@@ -857,6 +857,14 @@ export default function App() {
                           <p className="text-[11px] text-slate-400">Apps Compilados</p>
                           <p className="text-lg font-bold text-violet-400 mt-0.5">
                             {result.compiledCount}
+                          </p>
+                        </div>
+                        <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                          <p className="text-[11px] text-slate-400">Cache Liberado</p>
+                          <p className="text-lg font-bold text-amber-400 mt-0.5">
+                            {result.cacheFreedMB >= 1024
+                              ? `${(result.cacheFreedMB / 1024).toFixed(1)} GB`
+                              : `${result.cacheFreedMB} MB`}
                           </p>
                         </div>
                       </div>

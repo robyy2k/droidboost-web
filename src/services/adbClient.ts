@@ -73,6 +73,7 @@ export interface OptimizationResult {
   removedCount: number;
   bgRestrictedCount: number;
   compiledCount: number;
+  cacheFreedMB: number;
   backupKey: string;
 }
 
@@ -523,6 +524,15 @@ export async function collectStorageHogs(
   return items.sort((a, b) => b.totalMB - a.totalMB).slice(0, 30);
 }
 
+async function freeStorageMB(driver: OptimizerDriver): Promise<number> {
+  const out = await driver.shell('df -k /data');
+  const lines = out.trim().split(/\r?\n/);
+  if (lines.length < 2) return 0;
+  const cols = lines[lines.length - 1].trim().split(/\s+/);
+  const availK = parseInt(cols[3], 10) || 0;
+  return availK / 1024;
+}
+
 export async function runOneClickOptimization(
   driver: OptimizerDriver,
   before: DeviceDiagnostics,
@@ -641,7 +651,20 @@ export async function runOneClickOptimization(
     }
   }
 
-  // 6. Novo diagnóstico pós-otimização
+  // 6. Limpeza de cache de todos os apps (não apaga dados nem login)
+  onProgress(94, 'Limpando cache de todos os apps...');
+  const freeBeforeMB = await freeStorageMB(driver);
+  await driver.shell('pm trim-caches 999999999999');
+  const freeAfterMB = await freeStorageMB(driver);
+  const cacheFreedMB = Math.max(0, Math.round(freeAfterMB - freeBeforeMB));
+  onLog(
+    'success',
+    cacheFreedMB > 0
+      ? `Cache de todos os apps limpo: ~${cacheFreedMB} MB de espaço livre a mais.`
+      : 'Cache de todos os apps limpo (sem ganho mensurável de espaço livre).'
+  );
+
+  // 7. Novo diagnóstico pós-otimização
   onProgress(96, 'Medindo ganho de RAM e atualizando diagnóstico...');
   const after = await collectDiagnostics(driver);
   onProgress(100, 'Otimização concluída com sucesso!');
@@ -653,6 +676,7 @@ export async function runOneClickOptimization(
     removedCount,
     bgRestrictedCount,
     compiledCount,
+    cacheFreedMB,
     backupKey: backup.id,
   };
 }

@@ -832,16 +832,35 @@ class MainActivity : Activity() {
             }
         }
 
+        // 5) Limpeza de cache de todos os apps (não apaga dados nem login)
+        log("🧹 Limpando cache de todos os apps…")
+        val freeBeforeMB = freeStorageMB()
+        shell("pm trim-caches 999999999999")
+        val freeAfterMB = freeStorageMB()
+        val cacheFreedMB = maxOf(0.0, freeAfterMB - freeBeforeMB)
+        log(
+            if (cacheFreedMB >= 1) "Cache limpo: ~${fmtMB(cacheFreedMB)} de espaço livre a mais ✔"
+            else "Cache de todos os apps limpo ✔ (sem ganho mensurável de espaço livre)"
+        )
+
         log("\n✅ Otimização $modeName concluída!")
-        log("Resumo: $removed removidos · $disabled desativados · $restricted restritos em 2º plano.")
+        log("Resumo: $removed removidos · $disabled desativados · $restricted restritos em 2º plano · cache liberado ~${fmtMB(cacheFreedMB)}.")
         log("Para desfazer: toque em \"Restaurar tudo\". Reiniciar o celular é recomendado.")
         refreshDeviceData()
         showCompletion(
             "✅ Otimização $modeName concluída!",
-            "$removed app(s) removido(s), $disabled desativado(s) e $restricted com segundo plano restrito." +
+            "$removed app(s) removido(s), $disabled desativado(s), $restricted com segundo plano restrito " +
+                "e cache de todos os apps limpo (~${fmtMB(cacheFreedMB)} liberados)." +
                 if (failed > 0) "\n$failed item(ns) não puderam ser removidos." else "" +
                 "\n\nPara desfazer: toque em \"Restaurar tudo\". Reiniciar o celular é recomendado."
         )
+    }
+
+    private fun freeStorageMB(): Double {
+        val (_, out) = shell("df -k /data")
+        val cols = out.trim().lines().lastOrNull()?.trim()?.split(Regex("\\s+")).orEmpty()
+        val availK = cols.getOrNull(3)?.toDoubleOrNull() ?: 0.0
+        return availK / 1024.0
     }
 
     private fun restoreAll() {

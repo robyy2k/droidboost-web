@@ -12,6 +12,7 @@ Otimizador Android 100% local no navegador usando **WebUSB + WebADB** (`@yume-ch
   - Animações em `0.5x` e desativação de desfoques pesados de janela.
   - Restrição de 2º plano (`RUN_IN_BACKGROUND ignore`) apenas em apps pesados de lojas/redes/streaming (protegendo WhatsApp, e-mail, bancos, governo e autenticadores).
   - Compilação AOT (`speed-profile` nos apps principais e `speed` na câmera nativa).
+  - Limpeza de cache de todos os apps (`pm trim-caches`), sem apagar dados nem login, com o espaço liberado no relatório final.
 - **Limpeza de Espaço:** identifica os maiores apps e jogos desativados ocupando armazenamento.
 - **Modo Demonstração:** teste a interface completa sem precisar conectar um aparelho.
 
