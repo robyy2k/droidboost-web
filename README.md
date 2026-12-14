@@ -72,7 +72,7 @@ a permissão de shell que a versão web obtém via WebADB.
    item de risco selecionado, a ciência dos riscos é obrigatória) e confirme.
    Backup automático e **Restaurar tudo** inclusos.
 
-**Recursos do APK (v1.3.0):** os mesmos perfis/prévia/risco por app da web,
+**Recursos do APK (v1.4.0):** interface premium com navegação inferior (Início, Otimizar, Limpeza e Registro), cards arredondados e hero com otimização em 1 toque; os mesmos perfis/prévia/risco por app da web, os mesmos perfis/prévia/risco por app da web,
 **histórico** de otimizações em arquivo interno (data/hora, perfil, removidos,
 restringidos, cache liberado e espaço ganho, com botão limpar), **arquivos
 grandes** no `/sdcard` (só Download/DCIM/Pictures/Movies/Documents e mídia do

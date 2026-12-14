@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.BatteryManager
@@ -22,6 +23,7 @@ import android.os.Bundle
 import android.os.IBinder
 import android.view.View
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -186,12 +188,27 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ UI
 
-    private fun buildUi() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 48, 48, 48)
-            setBackgroundColor(Color.parseColor("#0B0F14"))
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun rounded(color: String, radius: Int, stroke: String? = null): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(Color.parseColor(color))
+            cornerRadius = dp(radius).toFloat()
+            if (stroke != null) setStroke(dp(1), Color.parseColor(stroke))
         }
+
+    private fun gradientBg(c1: String, c2: String, radius: Int): GradientDrawable =
+        GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.parseColor(c1), Color.parseColor(c2))
+        ).apply { cornerRadius = dp(radius).toFloat() }
+
+    private fun buildUi() {
+        val bg = "#07090D"
+        val cardColor = "#12161F"
+        val border = "#232B3A"
+        val textMain = "#F4F7FA"
+        val muted = "#93A1B5"
 
         fun text(txt: String, size: Float, color: String, bold: Boolean = false): TextView =
             TextView(this).apply {
@@ -199,75 +216,105 @@ class MainActivity : Activity() {
                 textSize = size
                 setTextColor(Color.parseColor(color))
                 if (bold) setTypeface(typeface, Typeface.BOLD)
-                setPadding(0, 8, 0, 8)
+                setPadding(0, dp(3), 0, dp(3))
+                setLineSpacing(0f, 1.12f)
             }
 
         fun button(label: String, primary: Boolean = false, onClick: () -> Unit): Button =
             Button(this).apply {
                 text = label
                 isAllCaps = false
-                textSize = 16f
-                setTextColor(Color.WHITE)
-                setBackgroundColor(Color.parseColor(if (primary) "#16A34A" else "#1F2937"))
-                setPadding(24, 28, 24, 28)
+                textSize = 15f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(Color.parseColor(if (primary) "#04120A" else textMain))
+                background = if (primary) gradientBg("#22C55E", "#22D3EE", 16)
+                             else rounded("#171C28", 16, border)
+                setPadding(dp(18), dp(13), dp(18), dp(13))
+                stateListAnimator = null
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = 16 }
+                ).apply { topMargin = dp(10) }
                 setOnClickListener { onClick() }
                 actionButtons.add(this)
             }
 
-        root.addView(text("⚡ DroidBoost", 28f, "#FFFFFF", bold = true))
-        root.addView(
-            text(
-                tr("Otimizador Android 1-clique no próprio celular, sem PC e sem root (via Shizuku).",
-                    "1-tap Android optimizer on the phone itself, no PC and no root (via Shizuku)."),
-                15f, "#9CA3AF"
-            )
-        )
-        statusView = text("", 15f, "#E5E7EB")
-        root.addView(statusView)
-
-        guideView = text(guideText(), 14f, "#FBBF24")
-        root.addView(guideView)
-
-        root.addView(button(tr("Abrir o app Shizuku", "Open the Shizuku app")) { openShizuku() })
-        root.addView(button(tr("Baixar o Shizuku (Play Store)", "Download Shizuku (Play Store)")) {
-            openUrl("https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api")
-        })
-        root.addView(button(tr("Pedir permissão ao Shizuku", "Request Shizuku permission")) { requestShizukuPermission() })
-
-        root.addView(text(tr("📱 Dados do celular", "📱 Device data"), 18f, "#FFFFFF", bold = true))
-        deviceView = TextView(this).apply {
-            textSize = 14f
-            setTextColor(Color.parseColor("#E5E7EB"))
-            setBackgroundColor(Color.parseColor("#111827"))
-            setPadding(24, 24, 24, 24)
+        fun card(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(cardColor, 22, border)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = 8 }
+            ).apply { topMargin = dp(14) }
         }
-        root.addView(deviceView)
-        root.addView(button(tr("🔄 Atualizar dados", "🔄 Refresh data")) { refreshDeviceData() })
 
-        aotCheck = CheckBox(this).apply {
-            text = tr("Compilar apps principais (AOT) — demora alguns minutos", "Compile core apps (AOT) — takes a few minutes")
-            textSize = 15f
-            setTextColor(Color.parseColor("#E5E7EB"))
-            setPadding(0, 24, 0, 8)
+        fun sectionTitle(txt: String): TextView = text(txt, 17f, textMain, bold = true)
+        fun sectionSub(txt: String): TextView = text(txt, 13.5f, muted)
+
+        fun page(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(6), dp(18), dp(24))
         }
-        root.addView(aotCheck)
 
-        root.addView(text(tr("🎛 Perfis de otimização", "🎛 Optimization profiles"), 18f, "#FFFFFF", bold = true))
-        root.addView(
-            text(
-                tr("Toque num perfil para ver a prévia item a item (nada muda até você confirmar).",
-                    "Tap a profile to see the item-by-item preview (nothing changes until you confirm)."),
-                14f, "#9CA3AF"
-            )
-        )
+        // ---------------- Início ----------------
+        val home = page()
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = gradientBg("#0E3B2E", "#0B2A3A", 26)
+            setPadding(dp(22), dp(22), dp(22), dp(22))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        hero.addView(text("⚡ DroidBoost", 30f, "#FFFFFF", bold = true))
+        hero.addView(text(
+            tr("Seu Android leve de novo. 1 toque, sem PC e sem root.",
+                "Your Android, light again. 1 tap, no PC and no root."),
+            14.5f, "#C7E8D8"))
+        statusView = text("", 14.5f, "#FFFFFF", bold = true).apply {
+            setPadding(0, dp(12), 0, 0)
+        }
+        hero.addView(statusView)
+        hero.addView(button(tr("Otimizar agora — Equilibrado", "Optimize now — Balanced"), primary = true) {
+            openPreview(Profile.BALANCED)
+        })
+        home.addView(hero)
+
+        val deviceCard = card()
+        deviceCard.addView(sectionTitle(tr("📱 Dados do celular", "📱 Device data")))
+        deviceView = TextView(this).apply {
+            textSize = 13.5f
+            setTextColor(Color.parseColor("#D7DEE8"))
+            setLineSpacing(0f, 1.25f)
+            setPadding(0, dp(6), 0, dp(2))
+        }
+        deviceCard.addView(deviceView)
+        deviceCard.addView(button(tr("🔄 Atualizar dados", "🔄 Refresh data")) { refreshDeviceData() })
+        home.addView(deviceCard)
+
+        val shizukuCard = card()
+        shizukuCard.addView(sectionTitle("Shizuku"))
+        guideView = text(guideText(), 13.5f, "#FBBF24")
+        shizukuCard.addView(guideView)
+        shizukuCard.addView(button(tr("Abrir o app Shizuku", "Open the Shizuku app")) { openShizuku() })
+        shizukuCard.addView(button(tr("Baixar o Shizuku (Play Store)", "Download Shizuku (Play Store)")) {
+            openUrl("https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api")
+        })
+        shizukuCard.addView(button(tr("Pedir permissão ao Shizuku", "Request Shizuku permission"), primary = true) {
+            requestShizukuPermission()
+        })
+        home.addView(shizukuCard)
+
+        // ---------------- Otimizar ----------------
+        val optimize = page()
+        val profilesCard = card()
+        profilesCard.addView(sectionTitle(tr("🎛 Perfis de otimização", "🎛 Optimization profiles")))
+        profilesCard.addView(sectionSub(
+            tr("Toque num perfil para ver a prévia item a item. Nada muda até você confirmar.",
+                "Tap a profile to see the item-by-item preview. Nothing changes until you confirm.")))
         for (profile in Profile.values()) {
             val icon = when (profile) {
                 Profile.BALANCED -> "⚖"
@@ -276,122 +323,204 @@ class MainActivity : Activity() {
                 Profile.SAFE -> "🚀"
                 Profile.TURBO -> "🔥"
             }
-            root.addView(text("$icon ${profileLabel(profile)} — ${profileDesc(profile)}", 13f, "#9CA3AF"))
-            root.addView(
-                button(
-                    tr("👁 Prévia — ", "👁 Preview — ") + profileLabel(profile),
-                    primary = profile == Profile.BALANCED
-                ) { openPreview(profile) }
-            )
+            val rowCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded("#171C28", 18, border)
+                setPadding(dp(16), dp(12), dp(16), dp(14))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(12) }
+            }
+            rowCard.addView(text("$icon  ${profileLabel(profile)}", 16f, textMain, bold = true))
+            rowCard.addView(text(profileDesc(profile), 13f, muted))
+            rowCard.addView(button(
+                tr("Ver prévia", "See preview"),
+                primary = profile == Profile.BALANCED
+            ) { openPreview(profile) })
+            profilesCard.addView(rowCard)
         }
-        root.addView(button(tr("↩ Restaurar tudo", "↩ Restore everything")) { restoreAll() })
+        optimize.addView(profilesCard)
 
-        root.addView(text(tr("🧹 Limpeza de Espaço (apps)", "🧹 Storage cleanup (apps)"), 18f, "#FFFFFF", bold = true))
-        root.addView(
-            text(
-                tr("Lista os maiores apps e jogos (acima de 50 MB) para desinstalar e liberar espaço. " +
-                    "Apps vitais e protegidos (bancos, mensageiros, autenticadores…) nunca são removidos.",
-                    "Lists the biggest apps and games (over 50 MB) to uninstall and free space. " +
-                    "Vital/protected apps (banks, messengers, authenticators…) are never removed."),
-                14f, "#9CA3AF"
-            )
-        )
-        root.addView(button(tr("🔍 Analisar armazenamento", "🔍 Analyze storage")) { analyzeStorage() })
-        storageSummaryView = text("", 14f, "#E5E7EB")
-        root.addView(storageSummaryView)
-        storageListView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(storageListView)
-        root.addView(button(tr("🗑 Desinstalar selecionados", "🗑 Uninstall selected")) { confirmUninstallSelected() })
+        val extrasCard = card()
+        extrasCard.addView(sectionTitle(tr("Extras", "Extras")))
+        aotCheck = CheckBox(this).apply {
+            text = tr("Compilar apps principais (AOT) — demora alguns minutos",
+                "Compile core apps (AOT) — takes a few minutes")
+            textSize = 14.5f
+            setTextColor(Color.parseColor("#D7DEE8"))
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        extrasCard.addView(aotCheck)
+        extrasCard.addView(button(tr("↩ Restaurar tudo", "↩ Restore everything")) { restoreAll() })
+        optimize.addView(extrasCard)
 
-        // ---- Arquivos grandes no /sdcard
-        root.addView(text(tr("📁 Arquivos grandes no /sdcard", "📁 Large files on /sdcard"), 18f, "#FFFFFF", bold = true))
-        root.addView(
-            text(
-                tr("Maiores arquivos (≥20 MB) e pastas (≥100 MB) só em Download, DCIM, Pictures, Movies, " +
-                    "Documents e mídia do WhatsApp. Apaga só o que você selecionar e confirmar. Nunca sistema.",
-                    "Biggest files (≥20 MB) and folders (≥100 MB) only in Download, DCIM, Pictures, Movies, " +
-                    "Documents and WhatsApp media. Deletes only what you select and confirm. Never system folders."),
-                14f, "#9CA3AF"
-            )
-        )
-        root.addView(button(tr("🔍 Escanear arquivos grandes", "🔍 Scan large files")) { scanLargeFiles() })
-        largeSummaryView = text("", 14f, "#E5E7EB")
-        root.addView(largeSummaryView)
-        largeListView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(largeListView)
-        root.addView(button(tr("🗑 Apagar arquivos selecionados", "🗑 Delete selected files")) { confirmDeleteLargeFiles() })
-
-        // ---- Bateria
-        root.addView(text(tr("🔋 Bateria por app (estimativa)", "🔋 Battery by app (estimate)"), 18f, "#FFFFFF", bold = true))
-        root.addView(
-            text(
-                tr("Ranking estimado a partir do dumpsys batterystats (desde a última carga). " +
-                    "É uma estimativa do sistema, não uma medição exata. Protegidos/vitais nunca são restringidos.",
-                    "Estimated ranking from dumpsys batterystats (since last charge). " +
-                    "It is a system estimate, not an exact measurement. Protected/vital apps are never restricted."),
-                14f, "#9CA3AF"
-            )
-        )
-        root.addView(button(tr("🔍 Analisar bateria", "🔍 Analyze battery")) { analyzeBattery() })
-        batterySummaryView = text("", 14f, "#E5E7EB")
-        root.addView(batterySummaryView)
-        batteryListView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(batteryListView)
-        root.addView(button(tr("🔋 Restringir selecionados em 2º plano", "🔋 Restrict selected in background")) { confirmRestrictBattery() })
-
-        // ---- Agendamento semanal
-        root.addView(text(tr("🗓 Limpeza semanal de cache", "🗓 Weekly cache cleanup"), 18f, "#FFFFFF", bold = true))
+        val scheduleCard = card()
+        scheduleCard.addView(sectionTitle(tr("🗓 Limpeza semanal de cache", "🗓 Weekly cache cleanup")))
         val scheduleCheck = CheckBox(this).apply {
             text = tr("Limpar cache toda semana (domingo, ~10h)",
                 "Clear cache every week (Sunday, ~10am)")
-            textSize = 15f
-            setTextColor(Color.parseColor("#E5E7EB"))
-            setPadding(0, 16, 0, 8)
+            textSize = 14.5f
+            setTextColor(Color.parseColor("#D7DEE8"))
+            setPadding(0, dp(10), 0, dp(4))
             isChecked = CacheSchedule.isEnabled(this@MainActivity)
             setOnCheckedChangeListener { _, checked -> onScheduleToggled(checked) }
         }
-        root.addView(scheduleCheck)
-        scheduleInfoView = text("", 13f, "#9CA3AF")
-        root.addView(scheduleInfoView)
+        scheduleCard.addView(scheduleCheck)
+        scheduleInfoView = text("", 13f, muted)
+        scheduleCard.addView(scheduleInfoView)
         refreshScheduleInfo()
+        optimize.addView(scheduleCard)
 
-        // ---- Histórico
-        root.addView(text(tr("🕘 Histórico de otimizações", "🕘 Optimization history"), 18f, "#FFFFFF", bold = true))
+        // ---------------- Limpeza ----------------
+        val cleanup = page()
+
+        val storageCard = card()
+        storageCard.addView(sectionTitle(tr("🧹 Limpeza de espaço (apps)", "🧹 Storage cleanup (apps)")))
+        storageCard.addView(sectionSub(
+            tr("Maiores apps e jogos (acima de 50 MB) para desinstalar e liberar espaço. " +
+                "Apps vitais e protegidos nunca são removidos.",
+                "Biggest apps and games (over 50 MB) to uninstall and free space. " +
+                "Vital/protected apps are never removed.")))
+        storageCard.addView(button(tr("🔍 Analisar armazenamento", "🔍 Analyze storage"), primary = true) { analyzeStorage() })
+        storageSummaryView = text("", 13.5f, "#D7DEE8")
+        storageCard.addView(storageSummaryView)
+        storageListView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        storageCard.addView(storageListView)
+        storageCard.addView(button(tr("🗑 Desinstalar selecionados", "🗑 Uninstall selected")) { confirmUninstallSelected() })
+        cleanup.addView(storageCard)
+
+        val largeCard = card()
+        largeCard.addView(sectionTitle(tr("📁 Arquivos grandes", "📁 Large files")))
+        largeCard.addView(sectionSub(
+            tr("Maiores arquivos (≥20 MB) e pastas (≥100 MB) em Download, DCIM, Pictures, Movies, " +
+                "Documents e mídia do WhatsApp. Apaga só o que você selecionar e confirmar.",
+                "Biggest files (≥20 MB) and folders (≥100 MB) in Download, DCIM, Pictures, Movies, " +
+                "Documents and WhatsApp media. Deletes only what you select and confirm.")))
+        largeCard.addView(button(tr("🔍 Escanear arquivos grandes", "🔍 Scan large files"), primary = true) { scanLargeFiles() })
+        largeSummaryView = text("", 13.5f, "#D7DEE8")
+        largeCard.addView(largeSummaryView)
+        largeListView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        largeCard.addView(largeListView)
+        largeCard.addView(button(tr("🗑 Apagar arquivos selecionados", "🗑 Delete selected files")) { confirmDeleteLargeFiles() })
+        cleanup.addView(largeCard)
+
+        val batteryCard = card()
+        batteryCard.addView(sectionTitle(tr("🔋 Bateria por app", "🔋 Battery by app")))
+        batteryCard.addView(sectionSub(
+            tr("Ranking estimado do sistema (desde a última carga), não uma medição exata. " +
+                "Protegidos/vitais nunca são restringidos.",
+                "System estimate ranking (since last charge), not an exact measurement. " +
+                "Protected/vital apps are never restricted.")))
+        batteryCard.addView(button(tr("🔍 Analisar bateria", "🔍 Analyze battery"), primary = true) { analyzeBattery() })
+        batterySummaryView = text("", 13.5f, "#D7DEE8")
+        batteryCard.addView(batterySummaryView)
+        batteryListView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        batteryCard.addView(batteryListView)
+        batteryCard.addView(button(tr("🔋 Restringir selecionados em 2º plano", "🔋 Restrict selected in background")) { confirmRestrictBattery() })
+        cleanup.addView(batteryCard)
+
+        // ---------------- Registro ----------------
+        val register = page()
+        val historyCard = card()
+        historyCard.addView(sectionTitle(tr("🕘 Histórico de otimizações", "🕘 Optimization history")))
         historyView = TextView(this).apply {
-            textSize = 14f
-            setTextColor(Color.parseColor("#E5E7EB"))
-            setBackgroundColor(Color.parseColor("#111827"))
-            setPadding(24, 24, 24, 24)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = 8 }
+            textSize = 13.5f
+            setTextColor(Color.parseColor("#D7DEE8"))
+            setLineSpacing(0f, 1.25f)
+            setPadding(0, dp(6), 0, dp(2))
         }
-        root.addView(historyView)
-        root.addView(button(tr("🧹 Limpar histórico", "🧹 Clear history")) {
+        historyCard.addView(historyView)
+        historyCard.addView(button(tr("🧹 Limpar histórico", "🧹 Clear history")) {
             HistoryStore.clear(this)
             refreshHistory()
             log(tr("Histórico limpo.", "History cleared."))
         })
         refreshHistory()
+        register.addView(historyCard)
 
-        root.addView(text(tr("Registro", "Log"), 16f, "#FFFFFF", bold = true))
+        val logCard = card()
+        logCard.addView(sectionTitle(tr("Registro", "Log")))
         logView = TextView(this).apply {
-            textSize = 13f
+            textSize = 12.5f
             setTextColor(Color.parseColor("#A7F3D0"))
             typeface = Typeface.MONOSPACE
-            setPadding(16, 16, 16, 16)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
         }
         logScroll = ScrollView(this).apply {
-            setBackgroundColor(Color.parseColor("#111827"))
+            background = rounded("#0D1119", 16, border)
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 700
-            ).apply { topMargin = 8 }
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(360)
+            ).apply { topMargin = dp(10) }
             addView(logView)
         }
-        root.addView(logScroll)
+        logCard.addView(logScroll)
+        register.addView(logCard)
 
-        setContentView(ScrollView(this).apply { addView(root) })
+        // ---------------- Navegação inferior ----------------
+        val pages = listOf(home, optimize, cleanup, register)
+        val labels = listOf(
+            "⌂\n" + tr("Início", "Home"),
+            "⚡\n" + tr("Otimizar", "Optimize"),
+            "🧹\n" + tr("Limpeza", "Cleanup"),
+            "🕘\n" + tr("Registro", "Log")
+        )
+        val scrolls = pages.map { p ->
+            ScrollView(this).apply {
+                setBackgroundColor(Color.parseColor(bg))
+                visibility = View.GONE
+                addView(p)
+            }
+        }
+        val content = FrameLayout(this)
+        for (s in scrolls) {
+            content.addView(s, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT))
+        }
+
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded("#0D1119", 0, border)
+            setPadding(dp(10), dp(8), dp(10), dp(10))
+        }
+        val navButtons = mutableListOf<Button>()
+        fun selectTab(index: Int) {
+            for (i in scrolls.indices) {
+                scrolls[i].visibility = if (i == index) View.VISIBLE else View.GONE
+                navButtons[i].background = if (i == index) gradientBg("#22C55E", "#22D3EE", 16)
+                                           else rounded("#0D1119", 16)
+                navButtons[i].setTextColor(Color.parseColor(if (i == index) "#04120A" else muted))
+            }
+        }
+        for (i in labels.indices) {
+            val b = Button(this).apply {
+                text = labels[i]
+                isAllCaps = false
+                textSize = 12.5f
+                setTypeface(typeface, Typeface.BOLD)
+                stateListAnimator = null
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    .apply { setMargins(dp(4), 0, dp(4), 0) }
+                setOnClickListener { selectTab(i) }
+            }
+            navButtons.add(b)
+            nav.addView(b)
+        }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor(bg))
+        }
+        root.addView(content, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(nav, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT))
+        setContentView(root)
+        selectTab(0)
+
         log(tr("Aparelho: ", "Device: ") + "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
         log(tr("Marca detectada: ", "Detected brand: ") + brand.second)
         refreshDeviceData()
@@ -682,7 +811,7 @@ class MainActivity : Activity() {
                 text = "${item.label} — ${fmtMB(item.totalMB)}$badges\n" +
                     "${item.pkg}\nApp ${fmtMB(item.appMB)} · Dados/cache ${fmtMB(item.dataMB)}"
                 textSize = 14f
-                setTextColor(Color.parseColor(if (item.isProtected) "#6B7280" else "#E5E7EB"))
+                setTextColor(Color.parseColor(if (item.isProtected) "#6B7280" else "#D7DEE8"))
                 setPadding(8, 16, 8, 16)
                 isEnabled = !item.isProtected
                 tag = if (item.isProtected) "protected" else "selectable"
@@ -1445,7 +1574,7 @@ class MainActivity : Activity() {
             val check = CheckBox(this).apply {
                 text = "${if (item.isDir) "📁" else "📄"} ${fmtMB(item.sizeMB)} — ${item.path}"
                 textSize = 13f
-                setTextColor(Color.parseColor("#E5E7EB"))
+                setTextColor(Color.parseColor("#D7DEE8"))
                 setPadding(8, 14, 8, 14)
             }
             largeChecks[item.path] = check
@@ -1629,7 +1758,7 @@ class MainActivity : Activity() {
                     append("\n${item.pkg}")
                 }
                 textSize = 14f
-                setTextColor(Color.parseColor(if (item.isProtected) "#6B7280" else "#E5E7EB"))
+                setTextColor(Color.parseColor(if (item.isProtected) "#6B7280" else "#D7DEE8"))
                 setPadding(8, 14, 8, 14)
                 isEnabled = !item.isProtected
                 tag = if (item.isProtected) "protected" else "selectable"
