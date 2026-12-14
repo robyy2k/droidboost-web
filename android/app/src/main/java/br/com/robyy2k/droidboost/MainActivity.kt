@@ -1298,13 +1298,19 @@ class MainActivity : Activity() {
         log(tr("Debloat: $removed removidos, $disabled desativados, $failed falhas (de ${targets.size} selecionados).",
             "Debloat: $removed removed, $disabled disabled, $failed failed (of ${targets.size} selected)."))
 
-        // 2) Animações 0.5x + sem desfoque de janela
-        shell("settings put global window_animation_scale 0.5")
-        shell("settings put global transition_animation_scale 0.5")
+        // 2) Animações: 0.5x no geral; Turbo/Jogar desligam janela/transição
+        val aggressiveAnim = profile == Profile.TURBO || profile == Profile.GAMING
+        val winScale = if (aggressiveAnim) "0" else "0.5"
+        shell("settings put global window_animation_scale $winScale")
+        shell("settings put global transition_animation_scale $winScale")
         shell("settings put global animator_duration_scale 0.5")
         shell("settings put global disable_window_blurs 1")
-        log(tr("Animações em 0.5x e desfoques de janela desativados ✔",
-            "0.5x animations and window blurs disabled ✔"))
+        log(if (aggressiveAnim)
+            tr("Animações de janela/transição desligadas e desfoques desativados ✔",
+                "Window/transition animations off and blurs disabled ✔")
+        else
+            tr("Animações em 0.5x e desfoques de janela desativados ✔",
+                "0.5x animations and window blurs disabled ✔"))
 
         // 3) Restrição de segundo plano selecionada (nunca protegidos/vitais;
         //    no Jogar, nunca jogos/mídia)
